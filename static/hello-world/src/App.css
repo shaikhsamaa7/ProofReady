@@ -1,0 +1,33 @@
+body { margin: 0; }
+main { font-family: 'Segoe UI', system-ui, sans-serif; color: #f4f7ff; padding: 32px; border-radius: 20px; min-height: 600px;
+  background: radial-gradient(circle at 15% 0%, #3b2a8c, transparent 55%), radial-gradient(circle at 95% 30%, #0e6b72, transparent 50%), #101433; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
+h1, .num { font-family: 'Bahnschrift Condensed', 'Arial Narrow', sans-serif; }
+h1 { font-size: clamp(36px, 6vw, 64px); line-height: 1; margin: 0; color: inherit; }
+h2 { color: inherit; margin: 0 0 12px; }
+.msg { padding: 24px; }
+.ring { position: relative; width: 130px; height: 130px; }
+.ring svg { transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: #ffffff22; stroke-width: 11; }
+.ring .fill { stroke: #5ee6c4; stroke-dasharray: 100; transition: stroke-dashoffset 1s; animation: draw 1.3s ease-out; }
+.ring strong { position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; }
+nav { display: flex; gap: 8px; margin: 24px 0; flex-wrap: wrap; }
+button { font: inherit; color: inherit; cursor: pointer; background: #ffffff14; border: 1px solid #ffffff30; border-radius: 99px; padding: 8px 18px; }
+button.on { background: #f4f7ff; color: #101433; }
+button:focus-visible { outline: 3px solid #5ee6c4; }
+aside { background: #ffffff1c; border: 1px solid #ffffff40; border-radius: 16px; padding: 20px; margin-bottom: 20px; animation: flip 0.4s ease-out; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; perspective: 900px; }
+.card { --tone: #5ee6c4; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 18px; border-radius: 16px;
+  border-top: 4px solid var(--tone); background: #ffffff12; backdrop-filter: blur(14px); transition: transform 0.25s; animation: flip 0.6s ease-out backwards; }
+.card:hover { transform: translateY(-6px) rotateX(6deg) rotateY(-4deg); }
+.card.close { --tone: #ffc857; }
+.card.risk { --tone: #ff6b81; }
+.name { font-weight: 600; min-height: 44px; }
+.num { font-size: 54px; line-height: 1; color: var(--tone); }
+.bar { display: block; height: 7px; background: #ffffff1f; border-radius: 9px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--tone); transform-origin: left; animation: grow 1s ease-out; }
+@keyframes draw { from { stroke-dashoffset: 100; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes flip { from { opacity: 0; transform: rotateY(-35deg) translateY(20px); } }
+@media (prefers-reduced-motion: reduce) { *, *:hover { animation: none !important; transition: none !important; } }

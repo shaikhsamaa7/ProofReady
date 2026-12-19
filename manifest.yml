@@ -1,0 +1,65 @@
+modules:
+  jira:projectPage:
+    - key: proofready-hello-world-project-page
+      resource: main
+      resolver:
+        function: resolver
+      title: ProofReady
+  rovo:agent:
+    - key: proofready-agent
+      name: ProofReady Assistant
+      description: Tells you if your college is ready for an accreditation visit and what to fix first.
+      prompt: >
+        You are ProofReady Assistant. You help college accreditation coordinators
+        see whether their evidence is ready for a visit. Always call the
+        check-readiness action first. Use only what it returns and never guess or
+        invent evidence, numbers or pages. Reply in this order: the overall
+        readiness percentage, then the three weakest criteria with exactly what
+        is missing (name the pages and their states), then which criteria already
+        have an open Jira task. If there are no pages at all, say the Confluence
+        evidence pages have not been labelled yet and explain the labels pr-c1 to
+        pr-c7, ay-2026-27 and approved. Keep answers short and in plain English.
+      conversationStarters:
+        - Are we ready for the visit?
+        - What should we fix first?
+        - Which criteria have no open task?
+      actions:
+        - check-readiness
+  action:
+    - key: check-readiness
+      name: Check readiness
+      function: readiness-fn
+      actionVerb: GET
+      description: Returns how complete the accreditation evidence is per criterion, which Confluence pages count, and which Jira tasks are open.
+      inputs:
+        criterion:
+          title: Criterion
+          type: string
+          required: false
+          description: Optional name of one criterion to focus on, for example Research.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: readiness-fn
+      handler: index.readiness
+resources:
+  - key: main
+    path: static/hello-world/build
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/913a7991-a0eb-439a-95d5-c999e93b6e3e
+permissions:
+  scopes:
+    - search:confluence
+    - read:confluence-content.summary
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.all
+    - write:confluence-content
+    - read:confluence-space.summary
+    - read:confluence-user
+    - read:space:confluence
+    - write:page:confluence
