@@ -31,3 +31,6 @@ aside { background: #ffffff1c; border: 1px solid #ffffff40; border-radius: 16px;
 @keyframes grow { from { transform: scaleX(0); } }
 @keyframes flip { from { opacity: 0; transform: rotateY(-35deg) translateY(20px); } }
 @media (prefers-reduced-motion: reduce) { *, *:hover { animation: none !important; transition: none !important; } }
+
+.banner { margin-top: 20px; padding: 10px 16px; border-radius: 12px; background: #ffffff14; border: 1px solid #ffffff2b; }
+.banner.warn { border-color: #ff6b81; background: #ff6b8122; }

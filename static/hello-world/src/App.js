@@ -14,8 +14,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [rovoOn, setRovoOn] = useState(false);
   const [note, setNote] = useState('');
+  const [info, setInfo] = useState({ master: null, mismatches: 0 });
 
-  const load = () => invoke('getCriteria').then(setItems)
+  const load = () => invoke('getCriteria').then((d) => { setItems(d.criteria); setInfo({ master: d.master, mismatches: d.mismatches }); })
     .catch(() => setError('Couldn’t load the criteria. Reload the page.'));
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -71,6 +72,12 @@ export default function App() {
           <strong>{total}%</strong>
         </div>
       </header>
+
+      <div className={`banner ${info.mismatches ? 'warn' : ''}`}>
+        {info.master
+          ? `Master data: ${info.master.students || '?'} students, ${info.master.faculty || '?'} faculty. ${info.mismatches ? `${info.mismatches} evidence page(s) disagree.` : 'All evidence pages agree.'}`
+          : 'No master data page yet. Add a page labelled pr-master with “Total students: N” and “Total faculty: N” to check numbers across criteria.'}
+      </div>
 
       <nav>
         {Object.keys(words).map((k) => (
