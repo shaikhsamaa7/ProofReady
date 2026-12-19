@@ -25,7 +25,7 @@ async function openTasks(extra = '') {
 }
 
 async function evidencePages() {
-  const cql = `type = page AND label in (${criteria.map((c) => `"${c.label}"`).join(',')})`;
+  const cql = `type = page AND label in (${criteria.map((c) => `"${c.label}"`).concat('"pr-master"').join(',')})`;
   const res = await api.asUser().requestConfluence(
     route`/wiki/rest/api/content/search?cql=${cql}&expand=metadata.labels,body.storage&limit=100`);
   return (await read(res, 'Confluence search failed')).results;
@@ -33,16 +33,44 @@ async function evidencePages() {
 
 const DATE = /\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{1,2}\s+[A-Za-z]{3,9}\s+20\d\d\b|\b[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d\d\b/;
 
+const figure = (text, re) => {
+  const m = text.match(re);
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+};
+
+// Reads "Total students: N" and "Total faculty: N" from page content.
+function figures(html) {
+  const text = html.replace(/<[^>]+>/g, ' ');
+  return {
+    students: figure(text, /total students\s*:?\s*(\d[\d,]*)/i),
+    faculty: figure(text, /total faculty\s*:?\s*(\d[\d,]*)/i),
+  };
+}
+
+function masterFrom(results) {
+  const page = results.find((r) => r.metadata.labels.results.some((l) => l.name === 'pr-master'));
+  if (!page) return null;
+  return { ...figures(page.body && page.body.storage ? page.body.storage.value : ''),
+    title: page.title, url: `/wiki${page._links.webui}` };
+}
+
 // Returns a short reason if the page is not usable as evidence, or '' if it is fine.
-function qualityProblem(html) {
+function qualityProblem(html, master) {
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   if (text.split(' ').filter(Boolean).length < 40) return 'Incomplete: too short to be evidence';
   if (!DATE.test(text)) return 'Incomplete: no date found';
   if (!/(signature|signed by|approved by)/i.test(text)) return 'Incomplete: no signature or approval line';
+  const f = figures(html);
+  if (master && f.students !== null && master.students !== null && f.students !== master.students) {
+    return `Mismatch: students ${f.students} (master data says ${master.students})`;
+  }
+  if (master && f.faculty !== null && master.faculty !== null && f.faculty !== master.faculty) {
+    return `Mismatch: faculty ${f.faculty} (master data says ${master.faculty})`;
+  }
   return '';
 }
 
-function evaluate(results, tasks) {
+function evaluate(results, tasks, master) {
   return criteria.map((c) => {
     const pages = results
       .map((p) => ({ p, labels: p.metadata.labels.results.map((l) => l.name) }))
@@ -52,7 +80,7 @@ function evaluate(results, tasks) {
         url: `/wiki${p._links.webui}`,
         state: !labels.includes(YEAR) ? 'Old or no year'
           : !labels.includes('approved') ? 'Needs approval'
-          : qualityProblem(p.body && p.body.storage ? p.body.storage.value : '') || 'Counted',
+          : qualityProblem(p.body && p.body.storage ? p.body.storage.value : '', master) || 'Counted',
       }));
     const have = Math.min(pages.filter((p) => p.state === 'Counted').length, c.need);
     const task = tasks.find((t) => t.fields.labels.includes(c.label));
@@ -60,19 +88,34 @@ function evaluate(results, tasks) {
   });
 }
 
-const sentence = (topic) => `<p>This record documents ${topic} for the academic year 2026-27. It was prepared by the department coordinator and reviewed in the internal quality assurance meeting. All figures were checked against the original registers before filing, and supporting documents are stored with the department office.</p><p>Date: 12 August 2026</p>`;
-const full = (topic) => `${sentence(topic)}<p>Approved by: Dr. A. Sharma, Principal. Signature on file.</p>`;
+const COLLEGE = 'Meridian Institute of Technology and Management, Thane';
+const NOTE = '<p><em>Sample data created for the ProofReady demonstration. This is not an actual institutional record.</em></p>';
+const head = (ref, title, year = '2026-27') => `<h2>${COLLEGE}</h2><p>Document ref: ${ref}. ${title}. Academic year ${year}.</p>${NOTE}`;
+const signed = '<p>Approved by: Principal. Signature: on file with the Criterion Coordinator.</p>';
+
 const SAMPLES = [
-  ['Syllabus revision minutes 2026-27', ['pr-c1', YEAR, 'approved'], full('the syllabus revision meetings')],
-  ['Curriculum feedback summary 2026-27', ['pr-c1', YEAR, 'approved'], full('student and employer curriculum feedback')],
-  ['Result analysis 2026-27', ['pr-c2', YEAR, 'approved'], full('semester result analysis')],
-  ['Result analysis 2024-25', ['pr-c2', 'ay-2024-25', 'approved'], full('semester result analysis')],
-  ['Research paper index list', ['pr-c3', YEAR], full('indexed research publications')],
-  ['Laboratory audit report 2026-27', ['pr-c4', YEAR, 'approved'], sentence('the laboratory equipment audit')],
-  ['Library resources audit 2026-27', ['pr-c4', YEAR, 'approved'], full('the library resources audit')],
-  ['Placement and higher studies record', ['pr-c5', YEAR, 'approved'], full('placement and higher studies outcomes')],
-  ['Scholarship distribution list', ['pr-c5', YEAR], full('scholarship distribution')],
-  ['Green campus audit 2026-27', ['pr-c7', YEAR, 'approved'], '<p>Course syllabus for AY 2026-27</p>'],
+  ['Institutional master data 2026-27', ['pr-master', YEAR],
+    `${head('MITM/MASTER/01', 'Institutional master data')}<p>Official figures to be used in every criterion.</p><p>Total students: 1240</p><p>Total faculty: 84</p><p>Valid from 1 July 2026.</p>`],
+  ['Syllabus revision minutes 2026-27', ['pr-c1', YEAR, 'approved'],
+    `${head('MITM/C1/BOS/07', 'Minutes of the Board of Studies, Department of Computer Engineering')}<p>Meeting held on 14 July 2026. Members present: 9 of 11, including two industry experts and one university nominee.</p><p>Resolutions: (1) An elective on Generative AI is introduced in semester VII. (2) Data Structures laboratory hours increase from 2 to 4 per week. (3) A mini-project becomes mandatory in semester V.</p>${signed}`],
+  ['Curriculum feedback summary 2026-27', ['pr-c1', YEAR, 'approved'],
+    `${head('MITM/C1/FB/03', 'Curriculum feedback summary')}<p>Feedback was collected between 1 and 20 June 2026 from 412 students, 38 alumni and 21 employers. Average rating: 4.2 out of 5 from students and 4.0 out of 5 from employers.</p><p>Top requests: more hands-on cloud laboratories and communication skills workshops. Both were added to the 2026-27 action plan.</p><p>Total faculty: 84</p>${signed}`],
+  ['Result analysis 2026-27', ['pr-c2', YEAR, 'approved'],
+    `${head('MITM/C2/RES/12', 'Semester VI result analysis')}<p>Results were declared on 28 June 2026. Overall pass percentage: 87.4%. Distinction: 31%. First class: 44%.</p><p>Total students: 1240</p><p>Subjects with a pass percentage below 70% were referred to the department academic committee for remedial classes.</p>${signed}`],
+  ['Result analysis 2024-25', ['pr-c2', 'ay-2024-25', 'approved'],
+    `${head('MITM/C2/RES/04', 'Semester VI result analysis', '2024-25')}<p>Results were declared on 30 June 2025. Overall pass percentage: 84.9%. Distinction: 27%. First class: 46%.</p><p>Subjects with a pass percentage below 70% were referred to the department academic committee for remedial classes.</p>${signed}`],
+  ['Research paper index list', ['pr-c3', YEAR],
+    `${head('MITM/C3/RES/05', 'Research publications index')}<p>Compiled on 30 July 2026 by the Research Cell. Journal papers: 14 (Scopus 6, Web of Science 3, UGC-CARE 5). Conference papers: 22. Patents filed: 2.</p><p>Every entry lists the author, journal, ISSN and indexing proof.</p>${signed}`],
+  ['Laboratory audit report 2026-27', ['pr-c4', YEAR, 'approved'],
+    `${head('MITM/C4/LAB/02', 'Laboratory equipment audit')}<p>Audit conducted from 5 to 7 August 2026 across 14 laboratories. Of 420 equipment items, 412 were verified working and 8 are under repair. Annual maintenance contracts are valid for 11 laboratories.</p><p>Prepared by: Laboratory Audit Committee.</p>`],
+  ['Library resources audit 2026-27', ['pr-c4', YEAR, 'approved'],
+    `${head('MITM/C4/LIB/01', 'Library resources audit')}<p>Stock verification completed on 22 July 2026. Titles: 18,450. Volumes: 41,200. E-journal subscriptions: IEEE and Springer, with DELNET membership renewed for 2026-27.</p><p>Fifty-two titles were added this year from the faculty recommendation list.</p>${signed}`],
+  ['Placement and higher studies record', ['pr-c5', YEAR, 'approved'],
+    `${head('MITM/C5/PLC/09', 'Placement and higher studies record')}<p>Batch 2025-26 summary, compiled on 31 July 2026. Eligible students: 612. Placed: 548 (89.5%). Median package: 5.2 LPA. Highest package: 24 LPA. Higher studies: 47 students.</p><p>Total students: 1186</p>${signed}`],
+  ['Scholarship distribution list', ['pr-c5', YEAR],
+    `${head('MITM/C5/SCH/02', 'Scholarship distribution list')}<p>Scholarships disbursed by 10 August 2026: 186 students in total. Categories: EBC 98, minority 41, SC/ST 47. Total amount: 71.4 lakh rupees.</p>${signed}`],
+  ['Green campus audit 2026-27', ['pr-c7', YEAR, 'approved'],
+    '<p>Green audit 2026-27: summary pending from the Environment Cell.</p>'],
 ];
 
 async function pickIssueType(key) {
@@ -117,7 +160,12 @@ resolver.define('seedSamples', async () => {
 resolver.define('getCriteria', async ({ context }) => {
   const key = context.extension.project.key;
   const tasks = await openTasks(` AND project = "${key}"`);
-  return evaluate(await evidencePages(), tasks);
+  const results = await evidencePages();
+  const master = masterFrom(results);
+  const list = evaluate(results, tasks, master);
+  const mismatches = list.reduce((n, c) => n + c.pages.filter((p) => p.state.startsWith('Mismatch')).length, 0);
+  return { criteria: list, mismatches,
+    master: master ? { students: master.students, faculty: master.faculty } : null };
 });
 
 resolver.define('createTask', async ({ payload, context }) => {
@@ -147,13 +195,17 @@ resolver.define('createTask', async ({ payload, context }) => {
 
 // Called by the Rovo agent
 export const readiness = async (payload) => {
-  const list = evaluate(await evidencePages(), await openTasks());
+  const results = await evidencePages();
+  const master = masterFrom(results);
+  const list = evaluate(results, await openTasks(), master);
   const have = list.reduce((s, c) => s + c.have, 0);
   const need = list.reduce((s, c) => s + c.need, 0);
   const focus = (payload && payload.criterion ? payload.criterion : '').toLowerCase();
   return {
     overallReadinessPercent: Math.round((have / need) * 100),
     evidenceStillNeeded: need - have,
+    masterData: master ? { students: master.students, faculty: master.faculty }
+      : 'No master data page found (label pr-master)',
     criteria: list
       .filter((c) => !focus || c.name.toLowerCase().includes(focus))
       .map((c) => ({
