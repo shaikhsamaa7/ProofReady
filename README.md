@@ -10,7 +10,7 @@ Evidence quality check: a Confluence page counts only if it has the right labels
 Cross-criteria numbers check: a page labelled pr-master holds the official headcounts. Evidence pages that quote different student or faculty numbers are flagged as a mismatch.
 Evidence drill-down: click a tile to see every evidence page and why it counts or not.
 One-click Jira task: create a "Collect evidence" task for a gap. Duplicates are avoided.
-Rovo agent (ProofReady Assistant): asks the readiness action and answers with the overall percentage, weakest criteria and open tasks.
+Rovo agent (ProofReady Assistant): answers with the overall percentage, weakest criteria and open tasks, and can create the Jira task for a gap when you ask (for example "Create a task for the Governance criterion"). It never creates a duplicate.
 First-run sample data: a button creates sample evidence pages so a new site can try the app immediately.
 How evidence is matched
 
@@ -43,7 +43,7 @@ Known limitations
 ProofReady is a working prototype, not yet a full accreditation system.
 
 The seven criteria and the requirement of 2 evidence pages per criterion are fixed. Real frameworks have many more indicators.
-It reads up to 100 labelled Confluence pages at a time, and reads page text only (not PDF attachments).
+It reads up to about 1,000 labelled Confluence pages, and reads page text only (not PDF attachments).
 The quality check is heuristic: it looks for a date and an approval or signature line in the text. It cannot verify a real signature or stamp.
 The academic year (2026-27) is fixed.
 The interface is designed for desktop widths and was tested in Chromium.
@@ -53,7 +53,7 @@ Atlassian Forge (Custom UI with React), Jira and Confluence REST APIs, Rovo agen
 
 Forge modules
 jira:projectPage (Custom UI dashboard)
-rovo:agent and action (readiness check)
+rovo:agent and two action modules (readiness check, create evidence task)
 function (resolver and Rovo action)
 Roadmap
 Editable criteria and required counts per criterion
