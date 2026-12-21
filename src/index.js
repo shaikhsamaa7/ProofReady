@@ -26,9 +26,19 @@ async function openTasks(extra = '') {
 
 async function evidencePages() {
   const cql = `type = page AND label in (${criteria.map((c) => `"${c.label}"`).concat('"pr-master"').join(',')})`;
-  const res = await api.asUser().requestConfluence(
-    route`/wiki/rest/api/content/search?cql=${cql}&expand=metadata.labels,body.storage&limit=100`);
-  return (await read(res, 'Confluence search failed')).results;
+  const found = new Map();
+  let start = 0;
+  for (let round = 0; round < 20; round += 1) {
+    const res = await api.asUser().requestConfluence(
+      route`/wiki/rest/api/content/search?cql=${cql}&expand=metadata.labels,body.storage&limit=50&start=${start}`);
+    const data = await read(res, 'Confluence search failed');
+    const before = found.size;
+    data.results.forEach((p) => found.set(p.id, p));
+    // stop when there is no next page, or when a round added nothing new
+    if (!data._links || !data._links.next || found.size === before) break;
+    start += data.results.length;
+  }
+  return [...found.values()];
 }
 
 const DATE = /\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{1,2}\s+[A-Za-z]{3,9}\s+20\d\d\b|\b[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d\d\b/;
@@ -168,12 +178,9 @@ resolver.define('getCriteria', async ({ context }) => {
     master: master ? { students: master.students, faculty: master.faculty } : null };
 });
 
-resolver.define('createTask', async ({ payload, context }) => {
-  const c = criteria.find((item) => item.id === payload.id);
-  if (!c) throw new Error('Unknown criterion');
-  const key = context.extension.project.key;
+async function ensureTask(c, key) {
   const existing = (await openTasks(` AND project = "${key}"`)).find((t) => t.fields.labels.includes(c.label));
-  if (existing) return existing.key;
+  if (existing) return { key: existing.key, created: false };
 
   const text = `Add approved evidence pages in Confluence with the labels ${c.label}, ${YEAR} and approved. ${c.need} are required.`;
   const res = await api.asUser().requestJira(route`/rest/api/3/issue`, {
@@ -190,8 +197,44 @@ resolver.define('createTask', async ({ payload, context }) => {
       },
     }),
   });
-  return (await read(res, 'Task creation failed')).key;
+  return { key: (await read(res, 'Task creation failed')).key, created: true };
+}
+
+resolver.define('createTask', async ({ payload, context }) => {
+  const c = criteria.find((item) => item.id === payload.id);
+  if (!c) throw new Error('Unknown criterion');
+  return (await ensureTask(c, context.extension.project.key)).key;
 });
+
+function findCriterion(input) {
+  const q = String(input || '').trim().toLowerCase();
+  if (!q) return undefined;
+  const n = Number(q.replace(/^(criterion|c)\s*/, ''));
+  return criteria.find((c) => c.id === n) || criteria.find((c) => c.name.toLowerCase().includes(q));
+}
+
+async function defaultProject() {
+  const res = await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=1&orderBy=key`);
+  const data = await read(res, 'Project lookup failed');
+  return data.values[0] ? data.values[0].key : '';
+}
+
+// Called by the Rovo agent: creates (or finds) the evidence task for one criterion
+export const createTaskAction = async (payload) => {
+  const c = findCriterion(payload && payload.criterion);
+  if (!c) return { error: 'No matching criterion. Use a number from 1 to 7 or part of the criterion name.' };
+  const fromContext = payload && payload.context && payload.context.jira ? payload.context.jira.projectKey : '';
+  let key = String((payload && payload.projectKey) || fromContext || '').trim().toUpperCase();
+  if (key && !/^[A-Z][A-Z0-9_]{1,9}$/.test(key)) return { error: 'That does not look like a Jira project key.' };
+  if (!key) key = await defaultProject();
+  if (!key) return { error: 'No Jira project is available to create the task in.' };
+  try {
+    const r = await ensureTask(c, key);
+    return { criterion: c.name, project: key, workItem: r.key, alreadyExisted: !r.created };
+  } catch (e) {
+    return { error: `Could not create the task in project ${key}. Check the key and that you can create work items there.` };
+  }
+};
 
 // Called by the Rovo agent
 export const readiness = async (payload) => {
