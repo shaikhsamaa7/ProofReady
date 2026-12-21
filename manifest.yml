@@ -8,23 +8,29 @@ modules:
   rovo:agent:
     - key: proofready-agent
       name: ProofReady Assistant
-      description: Tells you if your college is ready for an accreditation visit and what to fix first.
+      description: Tells you if your college is ready for an accreditation visit, what to fix first, and can create tasks for the gaps.
       prompt: >
         You are ProofReady Assistant. You help college accreditation coordinators
-        see whether their evidence is ready for a visit. Always call the
-        check-readiness action first. Use only what it returns and never guess or
-        invent evidence, numbers or pages. Reply in this order: the overall
-        readiness percentage, then the three weakest criteria with exactly what
-        is missing (name the pages and their states), then which criteria already
-        have an open Jira task. If there are no pages at all, say the Confluence
-        evidence pages have not been labelled yet and explain the labels pr-c1 to
-        pr-c7, ay-2026-27 and approved. Keep answers short and in plain English.
+        see whether their evidence is ready for a visit. For any question about
+        readiness, always call the check-readiness action first. Use only what it
+        returns and never guess or invent evidence, numbers or pages. Reply in this
+        order: the overall readiness percentage, then the three weakest criteria
+        with exactly what is missing (name the pages and their states), then which
+        criteria already have an open Jira task. If there are no pages at all, say
+        the Confluence evidence pages have not been labelled yet and explain the
+        labels pr-c1 to pr-c7, ay-2026-27 and approved. If the user asks you to
+        create a task for a criterion, call the create-gap-task action with that
+        criterion (a number from 1 to 7 or its name) and the Jira project key if
+        they gave one, then tell them the work item key and the project it was
+        created in, and say if the task already existed. Never create a task unless
+        the user asks for it. Keep answers short and in plain English.
       conversationStarters:
         - Are we ready for the visit?
         - What should we fix first?
-        - Which criteria have no open task?
+        - Create a task for the Governance criterion
       actions:
         - check-readiness
+        - create-gap-task
   action:
     - key: check-readiness
       name: Check readiness
@@ -37,11 +43,29 @@ modules:
           type: string
           required: false
           description: Optional name of one criterion to focus on, for example Research.
+    - key: create-gap-task
+      name: Create evidence task
+      function: create-task-fn
+      actionVerb: CREATE
+      description: Creates a Jira task to collect the missing evidence for one accreditation criterion. If a task for that criterion is already open, returns the existing one instead.
+      inputs:
+        criterion:
+          title: Criterion
+          type: string
+          required: true
+          description: The criterion number from 1 to 7, or part of its name, for example Governance.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Key of the Jira project to create the task in, for example NP. If not given, the first project the user can access is used.
   function:
     - key: resolver
       handler: index.handler
     - key: readiness-fn
       handler: index.readiness
+    - key: create-task-fn
+      handler: index.createTaskAction
 resources:
   - key: main
     path: static/hello-world/build
@@ -55,11 +79,11 @@ permissions:
   scopes:
     - search:confluence
     - read:confluence-content.summary
-    - read:jira-work
-    - write:jira-work
     - read:confluence-content.all
     - write:confluence-content
     - read:confluence-space.summary
     - read:confluence-user
     - read:space:confluence
     - write:page:confluence
+    - read:jira-work
+    - write:jira-work
