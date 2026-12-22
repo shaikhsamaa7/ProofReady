@@ -1,7 +1,8 @@
 :root { --paper: #ece8e0; --ink: #141414; --muted: #6d6a63; --cobalt: #1f3fb0; --ease: cubic-bezier(.2, .8, .2, 1); }
-body { margin: 0; }
+html, body { margin: 0; overflow: hidden; }
+.fit { position: relative; width: 100%; overflow: hidden; }
 .msg { padding: 24px; font-family: 'Segoe UI', sans-serif; }
-.app { --H: 360px; position: relative; height: 780px; overflow: hidden; background: var(--paper); color: var(--ink);
+.app { --H: 360px; position: relative; transform-origin: 0 0; height: 760px; overflow: hidden; background: var(--paper); color: var(--ink);
   font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; -webkit-font-smoothing: antialiased; }
 .app button { font: inherit; color: inherit; cursor: pointer; }
 .grain { position: absolute; inset: 0; z-index: 40; pointer-events: none; mix-blend-mode: multiply; opacity: .6;

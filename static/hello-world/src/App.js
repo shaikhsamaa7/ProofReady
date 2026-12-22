@@ -3,6 +3,7 @@ import { invoke, router, rovo } from '@forge/bridge';
 import './App.css';
 
 const COPIES = 4;
+const DESIGN_H = 760;
 const pct = (c) => Math.round((c.have / c.need) * 100);
 const level = (p) => (p === 100 ? 'ready' : p >= 50 ? 'close' : 'risk');
 const words = { ready: 'Ready', close: 'Almost there', risk: 'At risk' };
@@ -25,7 +26,20 @@ export default function App() {
   const root = useRef(null);
   const tapes = useRef([]);
   const sheet = useRef(null);
+  const scale = useRef(1);
+  const [fit, setFit] = useState({ s: 1, w: 1280 });
   const sim = useRef({ s: 0, T: 0, drag: null, a: -1, px: 0, py: 0, tx: 0, ty: 0, open: false, ready: false, unit: 60 });
+
+  scale.current = fit.s;
+  useEffect(() => {
+    const calc = () => {
+      const s = Math.min(1.8, Math.max(0.7, window.innerHeight / DESIGN_H));
+      setFit({ s, w: Math.max(900, Math.round(window.innerWidth / s)) });
+    };
+    calc();
+    window.addEventListener('resize', calc);
+    return () => window.removeEventListener('resize', calc);
+  }, []);
 
   const load = () => invoke('getCriteria')
     .then((d) => { setItems(d.criteria); setInfo({ master: d.master, mismatches: d.mismatches }); })
@@ -45,7 +59,8 @@ export default function App() {
     const el = tapes.current[mod(Math.round(S.s), tapes.current.length)];
     const b = el.querySelector('.cv').getBoundingClientRect();
     const r = root.current.getBoundingClientRect();
-    return `inset(${b.top - r.top}px ${r.right - b.right}px ${r.bottom - b.bottom}px ${b.left - r.left}px round 3px)`;
+    const k = scale.current;
+    return `inset(${(b.top - r.top) / k}px ${(r.right - b.right) / k}px ${(r.bottom - b.bottom) / k}px ${(b.left - r.left) / k}px round 3px)`;
   };
   const FULL = 'inset(0px 0px 0px 0px round 0px)';
   const openDetail = () => {
@@ -130,7 +145,7 @@ export default function App() {
     window.addEventListener('resize', measure);
     window.addEventListener('keydown', key);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', measure); window.removeEventListener('keydown', key); };
-  }, [items]);
+  }, [items, fit.w]);
 
   const down = (e) => { const S = sim.current; if (!S.open) S.drag = { x: e.clientX, T0: S.T, moved: false }; };
   const move = (e) => {
@@ -139,7 +154,7 @@ export default function App() {
     if (!S.drag) return;
     const dx = e.clientX - S.drag.x;
     if (Math.abs(dx) > 5) S.drag.moved = true;
-    if (S.drag.moved) S.T = S.drag.T0 - dx / S.unit;
+    if (S.drag.moved) S.T = S.drag.T0 - dx / scale.current / S.unit;
   };
   const up = (e) => {
     const S = sim.current; const dr = S.drag; S.drag = null;
@@ -148,7 +163,7 @@ export default function App() {
     const tape = e.target.closest && e.target.closest('.tape');
     if (!tape) {
       const b = root.current.getBoundingClientRect(); const H = S.H || 360;
-      const dx = e.clientX - b.left - b.width / 2; const dy = e.clientY - b.top - b.height * 0.41;
+      const dx = (e.clientX - b.left - b.width / 2) / scale.current; const dy = (e.clientY - b.top - b.height * 0.41) / scale.current;
       if (Math.abs(dx) < H * 0.28 && Math.abs(dy) < H * 0.54 && Math.abs(S.T - S.s) < 0.5) openDetail();
       return;
     }
@@ -196,7 +211,8 @@ export default function App() {
   );
 
   return (
-    <div className="app" ref={root}>
+    <div className="fit" style={{ height: DESIGN_H * fit.s }}>
+    <div className="app" ref={root} style={{ width: fit.w, height: DESIGN_H, transform: `scale(${fit.s})` }}>
       <div className="grain" />
       <div className="kanji l">EVIDENCE</div>
       <div className="kanji r">READY?</div>
@@ -314,6 +330,7 @@ export default function App() {
           </div>
         </div>
       </div>
+    </div>
     </div>
   );
 }
